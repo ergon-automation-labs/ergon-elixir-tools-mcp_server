@@ -93,8 +93,10 @@ defmodule BotArmyElixirToolsMcpServer.HttpHandler do
 
     case BotArmyElixirToolsMcpServer.Tools.execute(tool_name, arguments) do
       {:ok, result} ->
-        sanitized = deep_sanitize(result)
-        text_content = Jason.encode!(sanitized)
+        # Encoding escapes control characters; never strip them from the value
+        # (see the note in StdioHandler: stripping newlines flattened task
+        # descriptions and their Verification blocks).
+        text_content = Jason.encode!(result)
 
         response =
           jsonrpc_result(id, %{"content" => [%{"type" => "text", "text" => text_content}]})
@@ -158,18 +160,4 @@ defmodule BotArmyElixirToolsMcpServer.HttpHandler do
   defp generate_session_id do
     :crypto.strong_rand_bytes(16) |> Base.encode16(case: :lower)
   end
-
-  defp deep_sanitize(value) when is_binary(value) do
-    String.replace(value, ~r/[\x00-\x08\x0A\x0B\x0C\x0D-\x1F]/, "")
-  end
-
-  defp deep_sanitize(value) when is_map(value) do
-    Map.new(value, fn {k, v} -> {k, deep_sanitize(v)} end)
-  end
-
-  defp deep_sanitize(value) when is_list(value) do
-    Enum.map(value, &deep_sanitize/1)
-  end
-
-  defp deep_sanitize(value), do: value
 end

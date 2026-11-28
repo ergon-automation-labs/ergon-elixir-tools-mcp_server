@@ -108,10 +108,16 @@ defmodule BotArmyElixirToolsMcpServer.StdioHandler do
       case BotArmyElixirToolsMcpServer.Tools.execute(tool_name, arguments) do
         {:ok, result} ->
           log_debug("Tool succeeded: #{tool_name}")
-          # Sanitize result to remove any problematic control characters
-          sanitized_result = deep_sanitize(result)
-          # Use Jason.encode! to properly escape result as JSON
-          text_content = Jason.encode!(sanitized_result)
+          # `Jason.encode!` is the sanitizer: it escapes control characters
+          # (newlines included) as \uXXXX inside the JSON string, so the line
+          # written to stdout stays one line no matter what the value holds.
+          # Do not strip characters from the value itself — 2026-11-27: a
+          # deep_sanitize/1 pass deleted every 0x0A from every string in the
+          # result, so a task description read through this server lost its
+          # line layout and its `## Verification` / `Test command:` block read
+          # as a single sentence. The data was intact on the bus; only the
+          # read lied.
+          text_content = Jason.encode!(result)
           response = %{"content" => [%{"type" => "text", "text" => text_content}]}
           send_response(id, response)
 
@@ -131,9 +137,7 @@ defmodule BotArmyElixirToolsMcpServer.StdioHandler do
 
     case BotArmyElixirToolsMcpServer.Tools.execute(method, params) do
       {:ok, result} ->
-        # Sanitize result to remove any problematic control characters
-        sanitized_result = deep_sanitize(result)
-        send_response(id, sanitized_result)
+        send_response(id, result)
 
       {:error, reason} ->
         send_error(id, reason)
@@ -223,21 +227,6 @@ defmodule BotArmyElixirToolsMcpServer.StdioHandler do
         end)
     end
   end
-
-  defp deep_sanitize(value) when is_binary(value) do
-    value
-    |> String.replace(~r/[\x00-\x08\x0A\x0B\x0C\x0D-\x1F]/, "")
-  end
-
-  defp deep_sanitize(value) when is_map(value) do
-    Map.new(value, fn {k, v} -> {k, deep_sanitize(v)} end)
-  end
-
-  defp deep_sanitize(value) when is_list(value) do
-    Enum.map(value, &deep_sanitize/1)
-  end
-
-  defp deep_sanitize(value), do: value
 
   defp log_debug(msg) do
     log_file = "/tmp/bot_army_mcp_server.log"
