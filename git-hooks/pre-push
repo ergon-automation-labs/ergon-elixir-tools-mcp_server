@@ -43,6 +43,14 @@ done
 remote_oid="$main_remote_oid"
 
 if [[ $push_to_main -eq 1 ]]; then
+  # make push is the only push: the sanctioned target marks its child git
+  # process. A bare `git push` skips the Makefile contract, so it is refused
+  # before the checks run. Scripts set BOT_ARMY_ALLOW_BARE_PUSH=1 explicitly.
+  if [ "${BOT_ARMY_PUSH:-}" != "1" ] && [ "${BOT_ARMY_ALLOW_BARE_PUSH:-}" != "1" ]; then
+    echo "❌ Bare 'git push' to main is not the contract — use: make push" >&2
+    exit 1
+  fi
+
   # Skip validation on first push (remote is empty)
   if [[ -z "$remote_oid" ]]; then
     echo "ℹ️  First push to main - skipping validation"
